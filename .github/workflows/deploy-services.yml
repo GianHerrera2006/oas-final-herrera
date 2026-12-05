@@ -1,0 +1,49 @@
+name: Deploy microservicios
+# En cada push a main que toque los servicios: construye la imagen, la sube a ECR con un tag nuevo (SHA)
+# y actualiza el Deployment en EKS. Autenticación por OIDC: no hay llaves de acceso.
+on:
+  push:
+    branches: [main]
+    paths: ["services/**", ".github/workflows/deploy-services.yml"]
+  workflow_dispatch:
+
+permissions:
+  id-token: write   # necesario para OIDC
+  contents: read
+
+concurrency:
+  group: deploy-services
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        service: [canchas-service, clientes-service, reservas-service]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - id: ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Construir y subir imagen
+        id: build
+        run: |
+          TAG="${GITHUB_SHA::7}"
+          IMAGE="${{ steps.ecr.outputs.registry }}/chaparral/${{ matrix.service }}:${TAG}"
+          docker build -t "$IMAGE" services/${{ matrix.service }}
+          docker push "$IMAGE"
+          echo "image=$IMAGE" >> "$GITHUB_OUTPUT"
+
+      - name: Actualizar el Deployment en EKS
+        run: |
+          aws eks update-kubeconfig --name "${{ vars.EKS_CLUSTER }}" --region "${{ vars.AWS_REGION }}"
+          kubectl -n chaparral set image deployment/${{ matrix.service }} ${{ matrix.service }}=${{ steps.build.outputs.image }}
+          kubectl -n chaparral rollout status deployment/${{ matrix.service }} --timeout=300s

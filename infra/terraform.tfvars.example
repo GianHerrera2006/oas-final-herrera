@@ -1,0 +1,7 @@
+# Copia a terraform.tfvars (está en .gitignore) y completa. NO pongas contraseñas aquí:
+# la contraseña de RDS la genera Terraform y vive en Secrets Manager.
+alumno      = "herrera-saavedra"
+alert_email = "tu-correo@ejemplo.com"
+github_repo = "TU-USUARIO/oas-final-herrera"
+# create_github_oidc_provider = false   # si tu cuenta ya tiene el proveedor OIDC de GitHub
+# node_instance_type          = "c7i-flex.large"

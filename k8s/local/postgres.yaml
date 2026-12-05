@@ -1,0 +1,36 @@
+apiVersion: v1
+kind: Secret
+metadata: {name: db-credentials, namespace: chaparral}
+type: Opaque
+stringData:
+  username: chaparral
+  password: chaparral_local
+  host: postgres
+  port: "5432"
+  dbname: chaparral
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: postgres, namespace: chaparral}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: postgres}}
+  template:
+    metadata: {labels: {app: postgres}}
+    spec:
+      containers:
+        - name: postgres
+          image: postgres:16-alpine
+          env:
+            - {name: POSTGRES_DB, value: chaparral}
+            - {name: POSTGRES_USER, value: chaparral}
+            - {name: POSTGRES_PASSWORD, value: chaparral_local}
+          ports: [{containerPort: 5432}]
+          readinessProbe: {exec: {command: ["pg_isready", "-U", "chaparral"]}, periodSeconds: 5}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: postgres, namespace: chaparral}
+spec:
+  selector: {app: postgres}
+  ports: [{port: 5432}]

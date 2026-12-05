@@ -1,0 +1,16 @@
+# Terraform: NUNCA subir estado ni variables con valores
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+!terraform.tfvars.example
+crash.log
+# Secretos y entornos
+.env
+*.pem
+*.key
+# Python / editor
+__pycache__/
+*.pyc
+.vscode/
+.idea/

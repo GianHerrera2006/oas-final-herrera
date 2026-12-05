@@ -1,0 +1,68 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: clientes-service-config
+  namespace: chaparral
+data:
+  DB_SCHEMA: "clientes"
+  LOG_LEVEL: "INFO"
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: clientes-service
+  namespace: chaparral
+  labels: {app: clientes-service}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: clientes-service}
+  template:
+    metadata:
+      labels: {app: clientes-service}
+    spec:
+      serviceAccountName: default
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: clientes-service
+          image: ${ECR_REGISTRY}/clientes-service:${IMAGE_TAG}
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8000
+          envFrom:
+            - configMapRef: {name: clientes-service-config}
+          env:
+            - {name: DB_HOST, valueFrom: {secretKeyRef: {name: db-credentials, key: host}}}
+            - {name: DB_PORT, valueFrom: {secretKeyRef: {name: db-credentials, key: port}}}
+            - {name: DB_NAME, valueFrom: {secretKeyRef: {name: db-credentials, key: dbname}}}
+            - {name: DB_USER, valueFrom: {secretKeyRef: {name: db-credentials, key: username}}}
+            - {name: DB_PASSWORD, valueFrom: {secretKeyRef: {name: db-credentials, key: password}}}
+          resources:
+            requests: {cpu: 50m, memory: 96Mi}
+            limits: {cpu: 300m, memory: 256Mi}
+          readinessProbe:
+            httpGet: {path: /ready, port: 8000}
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: {path: /health, port: 8000}
+            initialDelaySeconds: 10
+            periodSeconds: 15
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: ["ALL"]}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: clientes-service
+  namespace: chaparral
+spec:
+  selector: {app: clientes-service}
+  ports:
+    - port: 80
+      targetPort: 8000

@@ -1,0 +1,25 @@
+name: Validar (Terraform + Docker)
+on:
+  pull_request:
+  push:
+    branches: [main]
+    paths: ["infra/**", "services/**"]
+
+jobs:
+  terraform:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with: { terraform_version: "1.10.5" }
+      - run: terraform -chdir=infra fmt -check -recursive
+      - run: terraform -chdir=infra init -backend=false -input=false
+      - run: terraform -chdir=infra validate
+  docker:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        service: [canchas-service, clientes-service, reservas-service]
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t test/${{ matrix.service }} services/${{ matrix.service }}

@@ -1,0 +1,68 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: canchas-service-config
+  namespace: chaparral
+data:
+  DB_SCHEMA: "canchas"
+  LOG_LEVEL: "INFO"
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: canchas-service
+  namespace: chaparral
+  labels: {app: canchas-service}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: canchas-service}
+  template:
+    metadata:
+      labels: {app: canchas-service}
+    spec:
+      serviceAccountName: default
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: canchas-service
+          image: ${ECR_REGISTRY}/canchas-service:${IMAGE_TAG}
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8000
+          envFrom:
+            - configMapRef: {name: canchas-service-config}
+          env:
+            - {name: DB_HOST, valueFrom: {secretKeyRef: {name: db-credentials, key: host}}}
+            - {name: DB_PORT, valueFrom: {secretKeyRef: {name: db-credentials, key: port}}}
+            - {name: DB_NAME, valueFrom: {secretKeyRef: {name: db-credentials, key: dbname}}}
+            - {name: DB_USER, valueFrom: {secretKeyRef: {name: db-credentials, key: username}}}
+            - {name: DB_PASSWORD, valueFrom: {secretKeyRef: {name: db-credentials, key: password}}}
+          resources:
+            requests: {cpu: 50m, memory: 96Mi}
+            limits: {cpu: 300m, memory: 256Mi}
+          readinessProbe:
+            httpGet: {path: /ready, port: 8000}
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: {path: /health, port: 8000}
+            initialDelaySeconds: 10
+            periodSeconds: 15
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: ["ALL"]}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: canchas-service
+  namespace: chaparral
+spec:
+  selector: {app: canchas-service}
+  ports:
+    - port: 80
+      targetPort: 8000

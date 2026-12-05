@@ -1,0 +1,55 @@
+# Desarrollo local sin costo: PostgreSQL + 3 microservicios + frontend (nginx).
+# Uso: docker compose up --build   ->  http://localhost:8080
+x-db-env: &db-env
+  DB_HOST: db
+  DB_PORT: "5432"
+  DB_NAME: chaparral
+  DB_USER: chaparral
+  DB_PASSWORD: chaparral_local   # solo local; en AWS viene de Secrets Manager
+
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: chaparral
+      POSTGRES_USER: chaparral
+      POSTGRES_PASSWORD: chaparral_local
+    volumes: [dbdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U chaparral -d chaparral"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  canchas-service:
+    build: ./services/canchas-service
+    environment: { <<: *db-env, DB_SCHEMA: canchas }
+    ports: ["8001:8000"]
+    depends_on: { db: { condition: service_healthy } }
+
+  clientes-service:
+    build: ./services/clientes-service
+    environment: { <<: *db-env, DB_SCHEMA: clientes }
+    ports: ["8002:8000"]
+    depends_on: { db: { condition: service_healthy } }
+
+  reservas-service:
+    build: ./services/reservas-service
+    environment:
+      <<: *db-env
+      DB_SCHEMA: reservas
+      CANCHAS_URL: http://canchas-service:8000
+      CLIENTES_URL: http://clientes-service:8000
+    ports: ["8003:8000"]
+    depends_on: { db: { condition: service_healthy } }
+
+  frontend:
+    image: nginxinc/nginx-unprivileged:1.27-alpine
+    volumes:
+      - ./frontend/index.html:/usr/share/nginx/html/index.html:ro
+      - ./frontend/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    ports: ["8080:8080"]
+    depends_on: [canchas-service, clientes-service, reservas-service]
+
+volumes:
+  dbdata:

@@ -1,0 +1,21 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: chaparral
+  namespace: chaparral
+  annotations:
+    alb.ingress.kubernetes.io/load-balancer-name: chaparral-alb
+    alb.ingress.kubernetes.io/scheme: internet-facing
+    alb.ingress.kubernetes.io/target-type: ip
+    alb.ingress.kubernetes.io/listen-ports: '[{"HTTP": 80}]'
+    alb.ingress.kubernetes.io/healthcheck-path: /health
+    alb.ingress.kubernetes.io/tags: Proyecto=AP10,Alumno=${ALUMNO}
+spec:
+  ingressClassName: alb
+  rules:
+    - http:
+        paths:
+          - {path: /api/canchas, pathType: Prefix, backend: {service: {name: canchas-service, port: {number: 80}}}}
+          - {path: /api/clientes, pathType: Prefix, backend: {service: {name: clientes-service, port: {number: 80}}}}
+          - {path: /api/reservas, pathType: Prefix, backend: {service: {name: reservas-service, port: {number: 80}}}}
+          - {path: /api/disponibilidad, pathType: Prefix, backend: {service: {name: reservas-service, port: {number: 80}}}}

@@ -1,0 +1,86 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: reservas-sa
+  namespace: chaparral
+  annotations:
+    eks.amazonaws.com/role-arn: "${RESERVAS_ROLE_ARN}"
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: reservas-service-config
+  namespace: chaparral
+data:
+  DB_SCHEMA: "reservas"
+  LOG_LEVEL: "INFO"
+  CANCHAS_URL: "http://canchas-service"
+  CLIENTES_URL: "http://clientes-service"
+  SNS_TOPIC_ARN: "${SNS_TOPIC_ARN}"
+  AWS_REGION: "${AWS_REGION}"
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: reservas-service
+  namespace: chaparral
+  labels: {app: reservas-service}
+spec:
+  replicas: 2
+  selector:
+    matchLabels: {app: reservas-service}
+  template:
+    metadata:
+      labels: {app: reservas-service}
+    spec:
+      serviceAccountName: reservas-sa
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile: {type: RuntimeDefault}
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels: {app: reservas-service}
+      containers:
+        - name: reservas-service
+          image: ${ECR_REGISTRY}/reservas-service:${IMAGE_TAG}
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8000
+          envFrom:
+            - configMapRef: {name: reservas-service-config}
+          env:
+            - {name: DB_HOST, valueFrom: {secretKeyRef: {name: db-credentials, key: host}}}
+            - {name: DB_PORT, valueFrom: {secretKeyRef: {name: db-credentials, key: port}}}
+            - {name: DB_NAME, valueFrom: {secretKeyRef: {name: db-credentials, key: dbname}}}
+            - {name: DB_USER, valueFrom: {secretKeyRef: {name: db-credentials, key: username}}}
+            - {name: DB_PASSWORD, valueFrom: {secretKeyRef: {name: db-credentials, key: password}}}
+          resources:
+            requests: {cpu: 100m, memory: 96Mi}
+            limits: {cpu: 500m, memory: 256Mi}
+          readinessProbe:
+            httpGet: {path: /ready, port: 8000}
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: {path: /health, port: 8000}
+            initialDelaySeconds: 10
+            periodSeconds: 15
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: ["ALL"]}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: reservas-service
+  namespace: chaparral
+spec:
+  selector: {app: reservas-service}
+  ports:
+    - port: 80
+      targetPort: 8000
